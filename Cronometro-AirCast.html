@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>AirCast · Prova di ritardo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px 'Segoe UI',sans-serif;color:#142448;background:#f6f8fd}
+main{width:min(94%,960px);margin:4vh auto}header{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:650}
+select,button{font:inherit;font-weight:600;background:white;color:#1c4696;cursor:pointer;border:1px solid #cad7f1;border-radius:10px;padding:10px 16px}
+section{margin:22px 0;border-radius:24px;background:#102653;color:white;padding:clamp(16px,4vw,48px);text-align:center}
+b{color:#8edffb;letter-spacing:1.5px;font-size:15px;text-transform:uppercase}
+output{display:block;font:700 min(13.7vw,142px)/1.35 Consolas,monospace;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+span{color:#91d4ff}p,li{line-height:1.55;color:#425775}
+h1{font-size:23px;margin-top:24px}li{margin:8px 0}article{padding:10px 22px;background:#e6eeff;border-radius:14px}
+@media(max-width:600px){header{font-size:16px}select{font-size:14px}section{border-radius:16px}}
+fieldset{display:flex;align-items:center;gap:12px;border:1px solid #c7d7fa;background:white;border-radius:12px;margin:12px 0;padding:16px;flex-wrap:wrap}
+legend{font-weight:bold;font-size:16px;padding:0 6px;color:#213d76}
+input{width:85px;font:inherit;border:1px solid #c7d7fa;border-radius:6px;padding:7px}
+strong{color:#1c4696;margin-left:auto}
+</style></head>
+<body><main><header>AirCast 1.3.1 <select aria-label="Etichetta della prova" id="mode">
+<option>Cinema</option><option>Bassa latenza</option></select></header>
+<section><b id="label">Cinema</b>
+<output id="clock" aria-live="off">00:00<span>.000</span></output>
+<button id="reset">Azzera</button></section>
+<h1>Misura il ritardo tra PC e TV</h1>
+<ol><li>Trasmetti alla TV il monitor con questa pagina. Seleziona qui l’etichetta che corrisponde all’opzione scelta in AirCast. L’etichetta non cambia le impostazioni dell’app.</li>
+<li>Fotografa insieme i due schermi mentre il cronometro scorre. Sottrai il tempo visibile sulla TV da quello del PC. Se il PC mostra 00:12.380 e la TV 00:12.160, il ritardo è di 220 ms.</li>
+<li>Prendi tre misure per profilo. Interrompi la trasmissione per passare da Cinema a Bassa latenza in AirCast, mantenendo lo stesso monitor, la stessa risoluzione e la stessa rete. Confronta i valori centrali delle due serie.</li></ol>
+<article><p>Il risultato è una stima. Le cifre si aggiornano a ogni fotogramma del browser. Lascia questa pagina visibile e in primo piano durante la prova.</p></article>
+<h1>Confronto delle misure</h1>
+<p>Scrivi le tre differenze per ogni modalità in millisecondi. I valori restano nella pagina fino a quando la chiudi.</p>
+<fieldset id="cinema"><legend>Cinema</legend><strong>In attesa di tre misure</strong></fieldset>
+<fieldset id="fast"><legend>Bassa latenza</legend><strong>In attesa di tre misure</strong></fieldset>
+<p id="result" aria-live="polite"></p>
+</main><script>
+const medians={}
+for(const row of document.querySelectorAll('fieldset')){
+ for(let i=1;i<=3;i++){
+  const input=document.createElement('input')
+  input.type='number';input.min=0;input.step=1;input.placeholder='ms'
+  input.setAttribute('aria-label',row.querySelector('legend').textContent+' misura '+i)
+  row.insertBefore(input,row.querySelector('strong'))
+ }
+ row.oninput=()=>{
+  const vals=Array.from(row.querySelectorAll('input'),el=>el.valueAsNumber)
+  const valid=vals.every(n=>Number.isFinite(n)&&n>=0)
+  medians[row.id]=valid?vals.sort((a,b)=>a-b)[1]:null
+  row.querySelector('strong').textContent=valid?'Mediana '+medians[row.id]+' ms':'In attesa di tre misure'
+  const {cinema,fast}=medians
+  document.querySelector('#result').textContent=cinema==null||fast==null?'':cinema===fast?'Stesso ritardo mediano.':(cinema<fast?'Cinema':'Bassa latenza')+' ha un ritardo mediano inferiore di '+Math.abs(cinema-fast)+' ms.'
+ }
+}
+
+const clock=document.querySelector('#clock'),mode=document.querySelector('#mode'),label=document.querySelector('#label')
+let start=performance.now()
+function reset(){start=performance.now();label.textContent=mode.value}
+document.querySelector('#reset').onclick=reset
+mode.onchange=reset
+function tick(){
+ const t=Math.floor(performance.now()-start)
+ const digits=n=>String(n).padStart(2,'0')
+ clock.firstChild.textContent=digits(Math.floor(t/60000))+':'+digits(Math.floor(t/1000)%60)
+ clock.lastElementChild.textContent='.'+String(t%1000).padStart(3,'0')
+ requestAnimationFrame(tick)
+}
+reset();tick()
+</script></body></html>

@@ -1,0 +1,76 @@
+const {app, BrowserWindow, dialog}=require('electron')
+const {strict:assert}=require('node:assert')
+const fs=require('node:fs')
+const path=require('node:path')
+const log=s=>fs.appendFileSync('../release-test.log',s+'\n')
+const scope=path.resolve(__dirname,'../aircast-release-test13')
+fs.mkdirSync(scope,{recursive:true})
+fs.mkdirSync(path.join(scope,'AirCast'),{recursive:true})
+fs.writeFileSync(path.join(scope,'AirCast','trasmissione.json'),JSON.stringify({tvOnly:true,lowLatency:true}))
+app.setPath('appData',scope)
+app.setPath('userData',scope)
+fs.writeFileSync('../release-test.log','')
+const delay=t=>new Promise(r=>setTimeout(r,t))
+let checking=false
+function fail(e){log(e.stack||String(e));app.exit(1)}
+process.on('uncaughtException',fail)
+dialog.showErrorBox=(_a,b)=>fail(b)
+app.on('browser-window-created',(_,win)=>{
+ if(checking)return
+ checking=true
+ win.hide()
+ const wc=win.webContents
+ const js=expr=>wc.executeJavaScript(expr,true)
+ wc.on('preload-error',(_e,_p,err)=>fail(err))
+ wc.once('did-finish-load',async()=>{
+  try{
+   assert.equal(app.getPath('userData'),path.join(scope,'AirCast'))
+   const wait=async q=>{for(let i=0;i<60;i++){if(await js(q))return;await delay(200)}throw Error(q)}
+   const ready="document.querySelectorAll('.switch').length===2 && !document.querySelector('input[type=range]').disabled"
+   await wait(ready)
+   const status=await js('window.airspanDesktop.stats()')
+   assert(!status.active)
+   assert.equal(await js("document.querySelector('.brand small').textContent"),'1.3.1')
+   assert.equal(await js('document.querySelectorAll("select")[1].value'),'1080-60')
+   assert.equal(await js('document.querySelectorAll("select")[2].value'),'cinema')
+   assert.equal(await js('document.querySelector("input[type=range]").value'),'0')
+   log('AirCast 1.3.1 packed startup OK, idle 1080p60, Cinema, sync 0')
+   const saved=await js('window.airspanDesktop.preferences()')
+   await js(`document.querySelectorAll('.switch')[1].click();
+      const mode=document.querySelectorAll('select')[2]
+      mode.value="fast";mode.dispatchEvent(new Event('change',{bubbles:true}))
+      const slider=document.querySelector('input[type=range]')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,'120')
+      slider.dispatchEvent(new Event('input',{bubbles:true}))`)
+   await delay(500)
+   const config=JSON.parse(fs.readFileSync(path.join(scope,'AirCast','trasmissione.json'),'utf8'))
+   assert.equal(config.mode,'fast')
+   assert.equal(config.sync,120)
+   assert.equal(config.tvOnly,!saved.tvOnly)
+   await new Promise(resolve=>{wc.once('did-finish-load',resolve);wc.reload()})
+   await wait(ready)
+   assert.equal(await js('document.querySelectorAll("select")[2].value'),'fast')
+   assert.equal(await js('document.querySelector("input[type=range]").value'),'120')
+   assert.equal(await js('document.querySelectorAll(".switch")[1].ariaChecked'),String(!saved.tvOnly))
+   await js("document.querySelector('.switch').click()")
+   await delay(300)
+   assert(await js("document.querySelectorAll('.switch')[1].disabled"))
+   assert(await js("document.querySelector('input[type=range]').disabled"))
+   await js('window.airspanDesktop.savePreferences('+JSON.stringify(saved)+')')
+   log('Reload, sync, saved mode, mute and disabled states OK')
+   const chrono=new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false}})
+   await chrono.loadFile(path.resolve('Cronometro-AirCast.html'))
+   const evaluate=s=>chrono.webContents.executeJavaScript(s,true)
+   const t=await evaluate("document.getElementById('clock').textContent")
+   await delay(900)
+   assert.notEqual(t,await evaluate("document.getElementById('clock').textContent"))
+   assert(await evaluate("document.getElementById('mode').selectedIndex=1;document.getElementById('reset').click();document.getElementById('label').textContent.endsWith('latenza')"))
+   log('Offline stopwatch update and reset OK')
+   chrono.destroy()
+   win.close()
+  }catch(e){fail(e)}
+ })
+})
+setTimeout(()=>fail('timeout'),110000).unref()
+const folder=process.argv.includes('--final')?'dist-131':'dist'
+import('./'+folder+'/win-unpacked/resources/app.asar/electron/main.mjs').catch(fail)

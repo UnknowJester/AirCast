@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-*/
+web-dist/
+coverage/
+*.log
+*.png
+*.webm
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+airplay-pairings.dat
+trasmissione.json
